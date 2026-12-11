@@ -1,0 +1,5 @@
+scheme,link,frag_loss,mean_s,p50_s,p95_s,p99_s
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.0,0.927,0.927,0.927,0.927
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.2,1.303,1.286,1.617,1.786
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.0,1.723,1.723,1.723,1.723
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.2,2.353,2.335,2.753,2.962

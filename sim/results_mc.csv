@@ -1,0 +1,46 @@
+scheme,link,frag_loss,mean_s,p50_s,p95_s,p99_s
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.0,0.996,0.996,0.996,0.996
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.01,1.012,0.996,1.066,1.135
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.05,1.076,1.066,1.225,1.303
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.1,1.160,1.149,1.364,1.471
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.2,1.372,1.355,1.686,1.855
+"KESTREL (KEM-only, hybrid)",250 kbps,0.0,0.329,0.329,0.329,0.329
+"KESTREL (KEM-only, hybrid)",250 kbps,0.01,0.336,0.329,0.360,0.392
+"KESTREL (KEM-only, hybrid)",250 kbps,0.05,0.366,0.360,0.434,0.475
+"KESTREL (KEM-only, hybrid)",250 kbps,0.1,0.406,0.402,0.503,0.560
+"KESTREL (KEM-only, hybrid)",250 kbps,0.2,0.499,0.488,0.651,0.739
+"KESTREL (KEM-only, hybrid)",1 Mbps,0.0,0.179,0.179,0.179,0.179
+"KESTREL (KEM-only, hybrid)",1 Mbps,0.01,0.185,0.179,0.204,0.225
+"KESTREL (KEM-only, hybrid)",1 Mbps,0.05,0.208,0.202,0.266,0.291
+"KESTREL (KEM-only, hybrid)",1 Mbps,0.1,0.237,0.227,0.313,0.360
+"KESTREL (KEM-only, hybrid)",1 Mbps,0.2,0.305,0.295,0.428,0.491
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.0,1.923,1.923,1.923,1.923
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.01,1.950,1.923,2.039,2.083
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.05,2.058,2.054,2.225,2.317
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.1,2.206,2.198,2.454,2.580
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.2,2.553,2.535,2.953,3.162
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",250 kbps,0.0,0.643,0.643,0.643,0.643
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",250 kbps,0.01,0.656,0.643,0.693,0.724
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",250 kbps,0.05,0.704,0.706,0.780,0.823
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",250 kbps,0.1,0.764,0.759,0.871,0.931
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",250 kbps,0.2,0.903,0.894,1.082,1.174
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",1 Mbps,0.0,0.356,0.356,0.356,0.356
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",1 Mbps,0.01,0.365,0.356,0.398,0.420
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",1 Mbps,0.05,0.400,0.402,0.461,0.490
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",1 Mbps,0.1,0.440,0.430,0.525,0.574
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",1 Mbps,0.2,0.531,0.521,0.669,0.751
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",SiK 57.6 kbps,0.0,0.154,0.154,0.154,0.154
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",SiK 57.6 kbps,0.01,0.157,0.154,0.191,0.225
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",SiK 57.6 kbps,0.05,0.171,0.154,0.225,0.283
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",SiK 57.6 kbps,0.1,0.190,0.154,0.283,0.343
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",SiK 57.6 kbps,0.2,0.235,0.214,0.384,0.475
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",250 kbps,0.0,0.100,0.100,0.100,0.100
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",250 kbps,0.01,0.102,0.100,0.124,0.147
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",250 kbps,0.05,0.112,0.100,0.147,0.191
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",250 kbps,0.1,0.124,0.100,0.191,0.236
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",250 kbps,0.2,0.156,0.145,0.260,0.315
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",1 Mbps,0.0,0.088,0.088,0.088,0.088
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",1 Mbps,0.01,0.090,0.088,0.109,0.130
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",1 Mbps,0.05,0.098,0.088,0.130,0.171
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",1 Mbps,0.1,0.109,0.088,0.171,0.211
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",1 Mbps,0.2,0.138,0.129,0.233,0.293

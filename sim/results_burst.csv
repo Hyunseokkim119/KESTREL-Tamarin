@@ -1,0 +1,19 @@
+scheme,link,frag_loss,mean_burst_frames,mean_s,p50_s,p95_s,p99_s
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.05,iid,1.076,1.066,1.225,1.303
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.05,4,1.058,0.996,1.344,1.606
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.05,8,1.059,0.996,1.443,1.911
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.1,iid,1.160,1.149,1.364,1.471
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.1,4,1.134,1.065,1.541,1.869
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.1,8,1.137,0.996,1.729,2.270
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.2,iid,1.372,1.355,1.686,1.855
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.2,4,1.304,1.228,1.901,2.271
+"KESTREL (KEM-only, hybrid)",SiK 57.6 kbps,0.2,8,1.304,1.137,2.161,2.839
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.05,iid,2.058,2.054,2.225,2.317
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.05,4,2.030,1.923,2.387,2.700
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.05,8,2.031,1.923,2.569,3.061
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.1,iid,2.206,2.198,2.454,2.580
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.1,4,2.155,2.086,2.676,3.055
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.1,8,2.146,1.923,2.896,3.524
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.2,iid,2.553,2.535,2.953,3.162
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.2,4,2.433,2.364,3.171,3.621
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",SiK 57.6 kbps,0.2,8,2.426,2.283,3.515,4.213

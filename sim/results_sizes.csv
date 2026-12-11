@@ -1,0 +1,7 @@
+scheme,m1,m2,m3,total_bytes,fragments,airtime_s@SiK 57.6 kbps,airtime_s@250 kbps,airtime_s@1 Mbps
+"KESTREL (KEM-only, hybrid)",2323,2257,33,4613,20,0.856,0.197,0.049
+"KESTREL (KEM-only, PQ-only)",2291,2225,33,4549,20,0.845,0.195,0.049
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, pre-distributed pks)",1203,4414,3310,8927,37,1.653,0.381,0.095
+"Signed-KEM (ML-DSA-65 + ML-KEM-768, keys in-band)",3155,6366,3310,12831,53,2.375,0.547,0.137
+"Classical ECDHE+ECDSA (P-256, pre-distributed pks)",83,145,65,293,3,0.059,0.014,0.003
+"KESTREL epoch (r1: pk_R + tag, r2: ct_R + tag)",1217,1121,0,2338,10,0.434,0.100,0.025

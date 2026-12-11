@@ -1,0 +1,351 @@
+/*
+ * KESTREL -- signature-free hybrid post-quantum authenticated key exchange
+ * with a sparse post-quantum ratchet for UAV command-and-control links.
+ *
+ * One theory for the whole protocol: provisioning, the three-message
+ * handshake and an UNBOUNDED chain of ratchet epochs. Every lemma is proved
+ * for an unbounded number of principals, sessions and epochs.
+ *
+ * Handshake (D = UAV, initiator; G = ground control station, responder):
+ *   m1: D -> G   <'m1', D, G, pk_e, X, ct_G, n_D>
+ *   m2: G -> D   <'m2', ct_e, ct_D, Y, n_G, tau_G>
+ *   m3: D -> G   <'m3', tau_D>
+ *   tr = <m1, ct_e, ct_D, Y, n_G>,  hs = KDF(<ss_G, ss_e, ss_D, Z>, tr),
+ *   tau_G = MAC(hs, 'gcs'),  tau_D = MAC(hs, 'uav'),  rk_0 = KDF(hs, 'rk0').
+ *   (hs already depends on tr, so the tags are computed over the label only;
+ *   the specification additionally feeds tr into the MAC.)
+ *
+ * Ratchet epoch i -> i+1 (the epoch number is implicit: distinct epochs have
+ * distinct root keys in the symbolic model):
+ *   r1: D -> G   <'r1', pk_R, MAC(rk_i, <'r1', pk_R>)>
+ *   r2: G -> D   <'r2', ct_R, MAC(rk_i, <'r2', ct_R>)>
+ *   rk_{i+1} = KDF(rk_i, <pk_R, ct_R, ss_R>)
+ *
+ * Cryptographic model:
+ *   ML-KEM-768: kemdec(kemenc(kempk(sk), r), sk) = r  (shared secret = r).
+ *   X25519 is modelled as a second, independent KEM (cpk/cenc/cdec): the
+ *   protocol uses no static-ephemeral combination and never re-uses a share.
+ *   No binding property of the KEMs is assumed.
+ *
+ * Adversary: Dolev-Yao, plus
+ *   Reveal_ltk       static private key of any principal, at any time;
+ *   Reveal_root      ANY root key (rk_0 or a later one), at any time -- state
+ *                    compromise; over-approximates the erasure of old keys;
+ *   Reveal_epoch_sk  the epoch private key sk_R while the UAV holds it, i.e.
+ *                    between sending r1 and processing r2;
+ *   Break_KEM        cryptanalytic break of ML-KEM (typed to honest encaps.);
+ *   Break_CKEM       cryptanalytic break of X25519 (typed likewise).
+ *
+ * Tested with Tamarin 1.12.0 and Maude 3.5.1:  ./run_all.sh
+ */
+theory KESTREL
+begin
+
+builtins: hashing
+
+functions: kempk/1, kemenc/2, kemdec/2,
+           cpk/1,   cenc/2,   cdec/2,
+           kdf/2, mac/2
+
+equations: kemdec(kemenc(kempk(sk), r), sk) = r,
+           cdec(cenc(cpk(sk), r), sk)       = r
+
+/* ---------------- Provisioning ---------------- */
+rule Register_key:
+  [ Fr(~ltk) ]
+  --[ Register($A) ]->
+  [ !Ltk($A, ~ltk), !Pk($A, kempk(~ltk)), Out(kempk(~ltk)) ]
+
+restriction Register_once:
+  "All A #i #j. Register(A)@i & Register(A)@j ==> #i = #j"
+
+/* ---------------- Adversary capabilities ---------------- */
+rule Reveal_ltk:
+  [ !Ltk(A, ltk) ] --[ LtkReveal(A) ]-> [ Out(ltk) ]
+
+// State compromise: any root key (rk_0 or a later one) may leak at any time.
+rule Reveal_root:
+  [ !Root(D, G, rk) ] --[ RevealRK(D, G, rk) ]-> [ Out(rk) ]
+
+// State compromise while an epoch exchange is pending at the UAV.
+rule Reveal_epoch_sk:
+  [ !PendingSk(D, G, esk) ] --[ RevealEsk(D, G, esk) ]-> [ Out(esk) ]
+
+restriction epoch_sk_erased_after_use:
+  "All D G e #r #d. RevealEsk(D, G, e)@r & EraseEsk(e)@d ==> #r < #d"
+
+rule Break_KEM [no_derivcheck]:
+  [ In(kemenc(pk, ~r)) ] --[ KEMBroken() ]-> [ Out(~r) ]
+
+rule Break_CKEM [no_derivcheck]:
+  [ In(cenc(pk, ~r)) ] --[ DHBroken() ]-> [ Out(~r) ]
+
+/* ---------------- Phase 1: handshake ---------------- */
+rule D_1:
+  let pkE = kempk(~eskD)
+      X   = cpk(~x)
+      ctG = kemenc(pkG, ~rG)
+      ssG = ~rG
+      m1  = <'m1', $D, $G, pkE, X, ctG, ~nD>
+  in
+  [ Fr(~eskD), Fr(~x), Fr(~rG), Fr(~nD), !Pk($G, pkG), !Ltk($D, ltkD) ]
+  --[ StartD($D, $G) ]->
+  [ Out(m1), St_D1($D, $G, ~eskD, ~x, ssG, m1) ]
+
+rule G_1:
+  let ssG  = kemdec(ctG, ltkG)
+      ctE  = kemenc(pkE, ~rE)
+      ssE  = ~rE
+      ctD  = kemenc(pkD, ~rD)
+      ssD  = ~rD
+      Y    = cenc(X, ~y)
+      Z    = ~y
+      m1   = <'m1', $D, $G, pkE, X, ctG, nD>
+      tr   = <m1, ctE, ctD, Y, ~nG>
+      hs   = kdf(<ssG, ssE, ssD, Z>, tr)
+      tauG = mac(hs, 'gcs')
+      m2   = <'m2', ctE, ctD, Y, ~nG, tauG>
+  in
+  [ In(m1), !Ltk($G, ltkG), !Pk($D, pkD), Fr(~rE), Fr(~rD), Fr(~y), Fr(~nG) ]
+  --[ RunningG($G, $D, tr) ]->
+  [ Out(m2), St_G1($G, $D, hs, tr) ]
+
+rule D_2:
+  let pkE  = kempk(~eskD)
+      X    = cpk(~x)
+      ssE  = kemdec(ctE, ~eskD)
+      ssD  = kemdec(ctD, ltkD)
+      Z    = cdec(Y, ~x)
+      tr   = <m1, ctE, ctD, Y, nG>
+      hs   = kdf(<ssG, ssE, ssD, Z>, tr)
+      tauG = mac(hs, 'gcs')
+      tauD = mac(hs, 'uav')
+      rk0  = kdf(hs, 'rk0')
+  in
+  [ St_D1($D, $G, ~eskD, ~x, ssG, m1), !Ltk($D, ltkD),
+    In(<'m2', ctE, ctD, Y, nG, tauG>) ]
+  --[ CommitD($D, $G, tr), RunningD($D, $G, tr), SessionKeyD($D, $G, rk0),
+      RootD($D, $G, rk0) ]->
+  [ Out(<'m3', tauD>), St_D($D, $G, rk0), !Root($D, $G, rk0) ]
+
+rule G_2:
+  let tauD = mac(hs, 'uav')
+      rk0  = kdf(hs, 'rk0')
+  in
+  [ St_G1($G, $D, hs, tr), In(<'m3', tauD>) ]
+  --[ CommitG($G, $D, tr), SessionKeyG($G, $D, rk0), RootG($G, $D, rk0) ]->
+  [ St_G($G, $D, rk0), !Root($D, $G, rk0) ]
+
+/* ---------------- Phase 2: sparse ratchet (unbounded) ---------------- */
+rule D_R1:
+  let pkR = kempk(~eskR) in
+  [ St_D($D, $G, rk), Fr(~eskR) ]
+  --[ EpochReqD($D, $G, pkR, rk), EskR(~eskR) ]->
+  [ Out(<'r1', pkR, mac(rk, <'r1', pkR>)>),
+    St_D_R($D, $G, rk, ~eskR), !PendingSk($D, $G, ~eskR) ]
+
+rule G_R1:
+  let ctR = kemenc(pkR, ~rR)
+      rk2 = kdf(rk, <pkR, ctR, ~rR>)
+  in
+  [ St_G($G, $D, rk), In(<'r1', pkR, mac(rk, <'r1', pkR>)>), Fr(~rR) ]
+  --[ EpochG($G, $D, pkR, ctR, rk, rk2), EncTo(pkR, ~rR), Chain(rk, rk2),
+      RootG($G, $D, rk2) ]->
+  [ Out(<'r2', ctR, mac(rk, <'r2', ctR>)>), St_G($G, $D, rk2), !Root($D, $G, rk2) ]
+
+rule D_R2:
+  let pkR = kempk(~eskR)
+      rk2 = kdf(rk, <pkR, ctR, kemdec(ctR, ~eskR)>)
+  in
+  [ St_D_R($D, $G, rk, ~eskR), In(<'r2', ctR, mac(rk, <'r2', ctR>)>) ]
+  --[ EpochD($D, $G, pkR, ctR, rk, rk2), EraseEsk(~eskR), Chain(rk, rk2),
+      RootD($D, $G, rk2) ]->
+  [ St_D($D, $G, rk2), !Root($D, $G, rk2) ]
+
+/* ---------------- Sanity (S1-S5) ---------------- */
+// S1: the handshake is executable without any compromise.
+lemma exec_handshake:
+  exists-trace
+  "Ex D G rk #i #j.
+     SessionKeyD(D, G, rk)@i & SessionKeyG(G, D, rk)@j
+   & not (Ex A #r. LtkReveal(A)@r)
+   & not (Ex #r. KEMBroken()@r) & not (Ex #r. DHBroken()@r)"
+
+// S2: a handshake followed by one epoch is executable without compromise.
+lemma exec_handshake_and_epoch:
+  exists-trace
+  "Ex D G pk ct rk rk2 #h #i #j.
+     SessionKeyD(D, G, rk)@h
+   & EpochD(D, G, pk, ct, rk, rk2)@i & EpochG(G, D, pk, ct, rk, rk2)@j
+   & not (Ex A #r. LtkReveal(A)@r)
+   & not (Ex #r. KEMBroken()@r) & not (Ex #r. DHBroken()@r)
+   & not (Ex A B x #r. RevealRK(A, B, x)@r)
+   & not (Ex A B e #r. RevealEsk(A, B, e)@r)"
+
+// S3: two consecutive epochs after a handshake are executable.
+lemma exec_two_epochs:
+  exists-trace
+  "Ex D G pk ct rk rk2 pk2 ct2 rk3 #i #j #k #l.
+     EpochD(D, G, pk, ct, rk, rk2)@i & EpochG(G, D, pk, ct, rk, rk2)@j
+   & EpochD(D, G, pk2, ct2, rk2, rk3)@k & EpochG(G, D, pk2, ct2, rk2, rk3)@l
+   & not (Ex A #r. LtkReveal(A)@r)
+   & not (Ex #r. KEMBroken()@r) & not (Ex #r. DHBroken()@r)
+   & not (Ex A B x #r. RevealRK(A, B, x)@r)
+   & not (Ex A B e #r. RevealEsk(A, B, e)@r)"
+
+// S4: healing is executable -- the current root key leaks and the next epoch
+// still completes with both endpoints agreeing on the new root key.
+lemma exec_healing:
+  exists-trace
+  "Ex D G pk ct rk rk2 #i #j #c.
+     EpochD(D, G, pk, ct, rk, rk2)@i & EpochG(G, D, pk, ct, rk, rk2)@j
+   & RevealRK(D, G, rk)@c & c < i
+   & not (Ex A #r. LtkReveal(A)@r)
+   & not (Ex #r. KEMBroken()@r) & not (Ex #r. DHBroken()@r)
+   & not (Ex A B e #r. RevealEsk(A, B, e)@r)"
+
+// S5: boundary of healing (the pending-key exception of L6 is necessary): if the
+// pending epoch private key leaks together with the current root key, the
+// adversary computes the next root key without breaking the KEM and without
+// revealing that key from state.
+lemma exec_pending_key_leak_defeats_healing:
+  exists-trace
+  "Ex D G pk ct rk rk2 #i #j #k.
+     EpochD(D, G, pk, ct, rk, rk2)@i & EpochG(G, D, pk, ct, rk, rk2)@j
+   & K(rk2)@k
+   & not (Ex A #r. LtkReveal(A)@r)
+   & not (Ex #r. KEMBroken()@r) & not (Ex #r. DHBroken()@r)
+   & not (Ex A B #r. RevealRK(A, B, rk2)@r)"
+
+/* ---------------- Handshake lemmas (L1-L5) ---------------- */
+// L1: rk_0 accepted by D is secret unless sk_G leaked BEFORE acceptance, the
+// KEM is broken or rk_0 is revealed. sk_G may leak afterwards (PFS), sk_D may
+// leak at any time (KCI), X25519 may be broken (hybrid robustness).
+lemma rk0_secrecy_D_pfs_kci:
+  "All D G rk #i. SessionKeyD(D, G, rk)@i
+    ==> ( not (Ex #k. K(rk)@k)
+        | (Ex #r. LtkReveal(G)@r & r < i)
+        | (Ex #r. KEMBroken()@r)
+        | (Ex A B #r. RevealRK(A, B, rk)@r) )"
+
+// L2: mirror image of L1 for G.
+lemma rk0_secrecy_G_pfs_kci:
+  "All G D rk #i. SessionKeyG(G, D, rk)@i
+    ==> ( not (Ex #k. K(rk)@k)
+        | (Ex #r. LtkReveal(D)@r & r < i)
+        | (Ex #r. KEMBroken()@r)
+        | (Ex A B #r. RevealRK(A, B, rk)@r) )"
+
+// L3: a session accepted by both endpoints stays secret even if ML-KEM is
+// broken and both static keys leak (harvest-now-decrypt-later resistance).
+lemma rk0_secrecy_hybrid_kem_broken:
+  "All D G rk #i #j. SessionKeyD(D, G, rk)@i & SessionKeyG(G, D, rk)@j
+    ==> ( not (Ex #k. K(rk)@k)
+        | (Ex #r. DHBroken()@r)
+        | (Ex A B #r. RevealRK(A, B, rk)@r) )"
+
+// L4: injective agreement G -> D on the transcript (sk_D may leak: KCI).
+lemma auth_G_to_D_injective:
+  "All D G tr #i. CommitD(D, G, tr)@i
+    ==> ( (Ex #j. RunningG(G, D, tr)@j & j < i
+           & not (Ex D2 G2 #i2. CommitD(D2, G2, tr)@i2 & not (#i2 = #i)))
+        | (Ex #r. LtkReveal(G)@r & r < i)
+        | (Ex #r. KEMBroken()@r) )"
+
+// L5: injective agreement D -> G on the transcript (sk_G may leak: KCI).
+lemma auth_D_to_G_injective:
+  "All G D tr #i. CommitG(G, D, tr)@i
+    ==> ( (Ex #j. RunningD(D, G, tr)@j & j < i
+           & not (Ex G2 D2 #i2. CommitG(G2, D2, tr)@i2 & not (#i2 = #i)))
+        | (Ex #r. LtkReveal(D)@r & r < i)
+        | (Ex #r. KEMBroken()@r) )"
+
+/* ---------------- Structural helper lemmas (H1-H9) ---------------- */
+// H1, H2: the epoch private key and the encapsulated secret of an honest
+// epoch stay secret unless revealed (or the KEM is broken).
+lemma eskR_secret [reuse]:
+  "All e #i. EskR(e)@i
+    ==> ( not (Ex #k. K(e)@k) | (Ex A B #r. RevealEsk(A, B, e)@r) )"
+
+lemma rR_secret [reuse]:
+  "All e r #i #j. EncTo(kempk(e), r)@i & EskR(e)@j
+    ==> ( not (Ex #k. K(r)@k)
+        | (Ex #b. KEMBroken()@b)
+        | (Ex A B #r. RevealEsk(A, B, e)@r) )"
+
+// H3, H4: a root key is installed at the UAV (resp. the GCS) by exactly one
+// rule instance.
+lemma rootD_unique [reuse]:
+  "All D G D2 G2 rk #i #j. RootD(D, G, rk)@i & RootD(D2, G2, rk)@j ==> #i = #j"
+
+lemma rootG_unique [reuse]:
+  "All G D G2 D2 rk #i #j. RootG(G, D, rk)@i & RootG(G2, D2, rk)@j ==> #i = #j"
+
+// H5: a root key identifies its session -- if a UAV and a GCS hold the same
+// root key, they are each other's peers. By induction over the chain.
+lemma root_binding [reuse, use_induction, heuristic=S]:
+  "All D G G2 D2 rk #i #j. RootD(D, G, rk)@i & RootG(G2, D2, rk)@j
+    ==> ( D = D2 & G = G2 )"
+
+// H6: the UAV that requests an epoch under a root key and the GCS that answers
+// under the same root key are each other's peers (follows from root_binding
+// once the origin of the two state facts is resolved).
+lemma req_binding [reuse, heuristic=S]:
+  "All D G pk rk G2 D2 pk2 ct2 rk2 #i #j.
+     EpochReqD(D, G, pk, rk)@i & EpochG(G2, D2, pk2, ct2, rk, rk2)@j
+    ==> ( D = D2 & G = G2 )"
+
+// H7: the UAV completes an epoch only for a request that it sent itself.
+lemma epochD_has_req [reuse]:
+  "All D G pk ct rk rk2 #i. EpochD(D, G, pk, ct, rk, rk2)@i
+    ==> (Ex #j. EpochReqD(D, G, pk, rk)@j & j < i)"
+
+// H8: the UAV starts at most one epoch exchange per root key.
+lemma reqD_unique [reuse, heuristic=S]:
+  "All D G pk D2 G2 pk2 rk #i #j.
+     EpochReqD(D, G, pk, rk)@i & EpochReqD(D2, G2, pk2, rk)@j ==> #i = #j"
+
+// H9: the GCS answers at most one epoch exchange per root key.
+lemma epochG_unique [heuristic=S]:
+  "All G D pk ct rk2 G2 D2 pk2 ct2 rk3 rk #i #j.
+     EpochG(G, D, pk, ct, rk, rk2)@i & EpochG(G2, D2, pk2, ct2, rk, rk3)@j
+    ==> #i = #j"
+
+/* ---------------- Ratchet lemmas (L6-L9) ---------------- */
+// L6: post-compromise security at every epoch. If both endpoints complete an
+// epoch on the same epoch public key and ciphertext, the new root key is
+// secret unless the KEM is broken, the new key itself is revealed, or the
+// epoch private key of this very exchange was revealed while pending.
+// Reveal of the previous root key, of any earlier key and of both static
+// keys is allowed.
+lemma ratchet_pcs:
+  "All D G pk ct rk rk2 #i #j.
+     EpochD(D, G, pk, ct, rk, rk2)@i & EpochG(G, D, pk, ct, rk, rk2)@j
+    ==> ( not (Ex #k. K(rk2)@k)
+        | (Ex #r. KEMBroken()@r)
+        | (Ex A B #r. RevealRK(A, B, rk2)@r)
+        | (Ex A B e #r. RevealEsk(A, B, e)@r & pk = kempk(e)) )"
+
+// L7: knowledge of root keys only flows forward along the chain. If the
+// adversary knows rk_{i+1}, then rk_{i+1} was revealed or the adversary
+// already knew rk_i -- irrespective of KEM breaks and epoch-key reveals.
+// Hence revealing later keys never exposes earlier ones (forward secrecy
+// across epochs), and secrecy of rk_0 is inherited by all later root keys.
+lemma root_knowledge_flows_forward:
+  "All rk rk2 #i #k. Chain(rk, rk2)@i & KU(rk2)@k
+    ==> ( (Ex A B #r. RevealRK(A, B, rk2)@r)
+        | (Ex #r. KU(rk)@r & r < k) )"
+
+// L8: epoch authenticity at the UAV.
+lemma epoch_agreement_D:
+  "All D G pk ct rk rk2 #i. EpochD(D, G, pk, ct, rk, rk2)@i
+    ==> ( (Ex #j. EpochG(G, D, pk, ct, rk, rk2)@j & j < i)
+        | (Ex #r. KU(rk)@r & r < i) )"
+
+// L9: epoch authenticity at the GCS.
+lemma epoch_agreement_G:
+  "All G D pk ct rk rk2 #i. EpochG(G, D, pk, ct, rk, rk2)@i
+    ==> ( (Ex #j. EpochReqD(D, G, pk, rk)@j & j < i)
+        | (Ex #r. KU(rk)@r & r < i) )"
+
+end

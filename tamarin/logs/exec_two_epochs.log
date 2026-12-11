@@ -1,0 +1,995 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory KESTREL] Theory loaded
+[Theory KESTREL] Theory translated
+[Theory KESTREL] Derivation checks started
+[Theory KESTREL] Derivation checks ended
+[Theory KESTREL] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+theory KESTREL
+
+begin
+
+// Function signature and definition of the equational theory E
+
+functions: cdec/2, cenc/2, cpk/1, fst/1, h/1, kdf/2, kemdec/2, kemenc/2,
+           kempk/1, mac/2, pair/2, snd/1
+equations:
+    cdec(cenc(cpk(sk), r), sk) = r,
+    fst(<x.1, x.2>) = x.1,
+    kemdec(kemenc(kempk(sk), r), sk) = r,
+    snd(<x.1, x.2>) = x.2
+
+rule (modulo E) Register_key:
+   [ Fr( ~ltk ) ]
+  --[ Register( $A ) ]->
+   [ !Ltk( $A, ~ltk ), !Pk( $A, kempk(~ltk) ), Out( kempk(~ltk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction Register_once:
+  "∀ A #i #j. ((Register( A ) @ #i) ∧ (Register( A ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ A #i #j. ((Register( A ) @ #i) ∧ (Register( A ) @ #j)) ⇒ (#i = #j)"
+  */
+
+rule (modulo E) Reveal_ltk:
+   [ !Ltk( A, ltk ) ] --[ LtkReveal( A ) ]-> [ Out( ltk ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Reveal_root:
+   [ !Root( D, G, rk ) ] --[ RevealRK( D, G, rk ) ]-> [ Out( rk ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Reveal_epoch_sk:
+   [ !PendingSk( D, G, esk ) ] --[ RevealEsk( D, G, esk ) ]-> [ Out( esk ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction epoch_sk_erased_after_use:
+  "∀ D G e #r #d.
+    ((RevealEsk( D, G, e ) @ #r) ∧ (EraseEsk( e ) @ #d)) ⇒ (#r < #d)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ D G e #r #d.
+    ((RevealEsk( D, G, e ) @ #r) ∧ (EraseEsk( e ) @ #d)) ⇒ (#r < #d)"
+  */
+
+rule (modulo E) Break_KEM[no_derivcheck]:
+   [ In( kemenc(pk, ~r) ) ] --[ KEMBroken( ) ]-> [ Out( ~r ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Break_CKEM[no_derivcheck]:
+   [ In( cenc(pk, ~r) ) ] --[ DHBroken( ) ]-> [ Out( ~r ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) D_1:
+   [
+   Fr( ~eskD ), Fr( ~x ), Fr( ~rG ), Fr( ~nD ), !Pk( $G, pkG ),
+   !Ltk( $D, ltkD )
+   ]
+  --[ StartD( $D, $G ) ]->
+   [
+   Out( <'m1', $D, $G, kempk(~eskD), cpk(~x), kemenc(pkG, ~rG), ~nD> ),
+   St_D1( $D, $G, ~eskD, ~x, ~rG,
+          <'m1', $D, $G, kempk(~eskD), cpk(~x), kemenc(pkG, ~rG), ~nD>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) G_1:
+   [
+   In( <'m1', $D, $G, pkE, X, ctG, nD> ), !Ltk( $G, ltkG ), !Pk( $D, pkD ),
+   Fr( ~rE ), Fr( ~rD ), Fr( ~y ), Fr( ~nG )
+   ]
+  --[
+  RunningG( $G, $D,
+            <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+             cenc(X, ~y), ~nG>
+  )
+  ]->
+   [
+   Out( <'m2', kemenc(pkE, ~rE), kemenc(pkD, ~rD), cenc(X, ~y), ~nG, 
+         mac(kdf(<kemdec(ctG, ltkG), ~rE, ~rD, ~y>,
+                 <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+                  cenc(X, ~y), ~nG>),
+             'gcs')
+        >
+   ),
+   St_G1( $G, $D,
+          kdf(<kemdec(ctG, ltkG), ~rE, ~rD, ~y>,
+              <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+               cenc(X, ~y), ~nG>),
+          <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+           cenc(X, ~y), ~nG>
+   )
+   ]
+
+  /*
+  rule (modulo AC) G_1:
+     [
+     In( <'m1', $D, $G, pkE, X, ctG, nD> ), !Ltk( $G, ltkG ), !Pk( $D, pkD ),
+     Fr( ~rE ), Fr( ~rD ), Fr( ~y ), Fr( ~nG )
+     ]
+    --[
+    RunningG( $G, $D,
+              <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+               cenc(X, ~y), ~nG>
+    )
+    ]->
+     [
+     Out( <'m2', kemenc(pkE, ~rE), kemenc(pkD, ~rD), cenc(X, ~y), ~nG, 
+           mac(kdf(<z, ~rE, ~rD, ~y>,
+                   <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+                    cenc(X, ~y), ~nG>),
+               'gcs')
+          >
+     ),
+     St_G1( $G, $D,
+            kdf(<z, ~rE, ~rD, ~y>,
+                <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+                 cenc(X, ~y), ~nG>),
+            <<'m1', $D, $G, pkE, X, ctG, nD>, kemenc(pkE, ~rE), kemenc(pkD, ~rD), 
+             cenc(X, ~y), ~nG>
+     )
+     ]
+    variants (modulo AC)
+    1. ctG   = ctG.18
+       ltkG  = ltkG.19
+       z     = kemdec(ctG.18, ltkG.19)
+    
+    2. ctG   = kemenc(kempk(ltkG.23), z.29)
+       ltkG  = ltkG.23
+       z     = z.29
+  */
+
+rule (modulo E) D_2:
+   [
+   St_D1( $D, $G, ~eskD, ~x, ssG, m1 ), !Ltk( $D, ltkD ),
+   In( <'m2', ctE, ctD, Y, nG, 
+        mac(kdf(<ssG, kemdec(ctE, ~eskD), kemdec(ctD, ltkD), cdec(Y, ~x)>,
+                <m1, ctE, ctD, Y, nG>),
+            'gcs')
+       >
+   )
+   ]
+  --[
+  CommitD( $D, $G, <m1, ctE, ctD, Y, nG> ),
+  RunningD( $D, $G, <m1, ctE, ctD, Y, nG> ),
+  SessionKeyD( $D, $G,
+               kdf(kdf(<ssG, kemdec(ctE, ~eskD), kemdec(ctD, ltkD), cdec(Y, ~x)>,
+                       <m1, ctE, ctD, Y, nG>),
+                   'rk0')
+  ),
+  RootD( $D, $G,
+         kdf(kdf(<ssG, kemdec(ctE, ~eskD), kemdec(ctD, ltkD), cdec(Y, ~x)>,
+                 <m1, ctE, ctD, Y, nG>),
+             'rk0')
+  )
+  ]->
+   [
+   Out( <'m3', 
+         mac(kdf(<ssG, kemdec(ctE, ~eskD), kemdec(ctD, ltkD), cdec(Y, ~x)>,
+                 <m1, ctE, ctD, Y, nG>),
+             'uav')
+        >
+   ),
+   St_D( $D, $G,
+         kdf(kdf(<ssG, kemdec(ctE, ~eskD), kemdec(ctD, ltkD), cdec(Y, ~x)>,
+                 <m1, ctE, ctD, Y, nG>),
+             'rk0')
+   ),
+   !Root( $D, $G,
+          kdf(kdf(<ssG, kemdec(ctE, ~eskD), kemdec(ctD, ltkD), cdec(Y, ~x)>,
+                  <m1, ctE, ctD, Y, nG>),
+              'rk0')
+   )
+   ]
+
+  /*
+  rule (modulo AC) D_2:
+     [
+     St_D1( $D, $G, ~eskD, ~x, ssG, m1 ), !Ltk( $D, ltkD ),
+     In( <'m2', ctE, ctD, Y, nG, 
+          mac(kdf(<ssG, z, z.1, z.2>, <m1, ctE, ctD, Y, nG>), 'gcs')>
+     )
+     ]
+    --[
+    CommitD( $D, $G, <m1, ctE, ctD, Y, nG> ),
+    RunningD( $D, $G, <m1, ctE, ctD, Y, nG> ),
+    SessionKeyD( $D, $G,
+                 kdf(kdf(<ssG, z, z.1, z.2>, <m1, ctE, ctD, Y, nG>), 'rk0')
+    ),
+    RootD( $D, $G, kdf(kdf(<ssG, z, z.1, z.2>, <m1, ctE, ctD, Y, nG>), 'rk0')
+    )
+    ]->
+     [
+     Out( <'m3', mac(kdf(<ssG, z, z.1, z.2>, <m1, ctE, ctD, Y, nG>), 'uav')>
+     ),
+     St_D( $D, $G, kdf(kdf(<ssG, z, z.1, z.2>, <m1, ctE, ctD, Y, nG>), 'rk0')
+     ),
+     !Root( $D, $G, kdf(kdf(<ssG, z, z.1, z.2>, <m1, ctE, ctD, Y, nG>), 'rk0')
+     )
+     ]
+    variants (modulo AC)
+    1. ~eskD = ~eskD.22
+       ~x    = ~x.23
+       Y     = Y.24
+       ctD   = ctD.25
+       ctE   = ctE.26
+       ltkD  = ltkD.27
+       z     = kemdec(ctE.26, ~eskD.22)
+       z.1   = kemdec(ctD.25, ltkD.27)
+       z.2   = cdec(Y.24, ~x.23)
+    
+    2. ~eskD = ~eskD.27
+       ~x    = ~x.28
+       Y     = Y.29
+       ctD   = ctD.30
+       ctE   = kemenc(kempk(~eskD.27), z.37)
+       ltkD  = ltkD.32
+       z     = z.37
+       z.1   = kemdec(ctD.30, ltkD.32)
+       z.2   = cdec(Y.29, ~x.28)
+    
+    3. ~eskD = ~eskD.28
+       ~x    = ~x.29
+       Y     = Y.30
+       ctD   = kemenc(kempk(ltkD.33), z.39)
+       ctE   = ctE.32
+       ltkD  = ltkD.33
+       z     = kemdec(ctE.32, ~eskD.28)
+       z.1   = z.39
+       z.2   = cdec(Y.30, ~x.29)
+    
+    4. ~eskD = ~eskD.28
+       ~x    = ~x.29
+       Y     = Y.30
+       ctD   = kemenc(kempk(ltkD.33), z.39)
+       ctE   = kemenc(kempk(~eskD.28), z.38)
+       ltkD  = ltkD.33
+       z     = z.38
+       z.1   = z.39
+       z.2   = cdec(Y.30, ~x.29)
+    
+    5. ~eskD = ~eskD.29
+       ~x    = ~x.30
+       Y     = cenc(cpk(~x.30), z.41)
+       ctD   = ctD.32
+       ctE   = ctE.33
+       ltkD  = ltkD.34
+       z     = kemdec(ctE.33, ~eskD.29)
+       z.1   = kemdec(ctD.32, ltkD.34)
+       z.2   = z.41
+    
+    6. ~eskD = ~eskD.29
+       ~x    = ~x.30
+       Y     = cenc(cpk(~x.30), z.41)
+       ctD   = ctD.32
+       ctE   = kemenc(kempk(~eskD.29), z.39)
+       ltkD  = ltkD.34
+       z     = z.39
+       z.1   = kemdec(ctD.32, ltkD.34)
+       z.2   = z.41
+    
+    7. ~eskD = ~eskD.29
+       ~x    = ~x.30
+       Y     = cenc(cpk(~x.30), z.41)
+       ctD   = kemenc(kempk(ltkD.34), z.40)
+       ctE   = ctE.33
+       ltkD  = ltkD.34
+       z     = kemdec(ctE.33, ~eskD.29)
+       z.1   = z.40
+       z.2   = z.41
+    
+    8. ~eskD = ~eskD.29
+       ~x    = ~x.30
+       Y     = cenc(cpk(~x.30), z.41)
+       ctD   = kemenc(kempk(ltkD.34), z.40)
+       ctE   = kemenc(kempk(~eskD.29), z.39)
+       ltkD  = ltkD.34
+       z     = z.39
+       z.1   = z.40
+       z.2   = z.41
+  */
+
+rule (modulo E) G_2:
+   [ St_G1( $G, $D, hs, tr ), In( <'m3', mac(hs, 'uav')> ) ]
+  --[
+  CommitG( $G, $D, tr ), SessionKeyG( $G, $D, kdf(hs, 'rk0') ),
+  RootG( $G, $D, kdf(hs, 'rk0') )
+  ]->
+   [ St_G( $G, $D, kdf(hs, 'rk0') ), !Root( $D, $G, kdf(hs, 'rk0') ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) D_R1:
+   [ St_D( $D, $G, rk ), Fr( ~eskR ) ]
+  --[ EpochReqD( $D, $G, kempk(~eskR), rk ), EskR( ~eskR ) ]->
+   [
+   Out( <'r1', kempk(~eskR), mac(rk, <'r1', kempk(~eskR)>)> ),
+   St_D_R( $D, $G, rk, ~eskR ), !PendingSk( $D, $G, ~eskR )
+   ]
+
+  // loop breaker: [0]
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) G_R1:
+   [ St_G( $G, $D, rk ), In( <'r1', pkR, mac(rk, <'r1', pkR>)> ), Fr( ~rR )
+   ]
+  --[
+  EpochG( $G, $D, pkR, kemenc(pkR, ~rR), rk,
+          kdf(rk, <pkR, kemenc(pkR, ~rR), ~rR>)
+  ),
+  EncTo( pkR, ~rR ), Chain( rk, kdf(rk, <pkR, kemenc(pkR, ~rR), ~rR>) ),
+  RootG( $G, $D, kdf(rk, <pkR, kemenc(pkR, ~rR), ~rR>) )
+  ]->
+   [
+   Out( <'r2', kemenc(pkR, ~rR), mac(rk, <'r2', kemenc(pkR, ~rR)>)> ),
+   St_G( $G, $D, kdf(rk, <pkR, kemenc(pkR, ~rR), ~rR>) ),
+   !Root( $D, $G, kdf(rk, <pkR, kemenc(pkR, ~rR), ~rR>) )
+   ]
+
+  // loop breaker: [0]
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) D_R2:
+   [ St_D_R( $D, $G, rk, ~eskR ), In( <'r2', ctR, mac(rk, <'r2', ctR>)> ) ]
+  --[
+  EpochD( $D, $G, kempk(~eskR), ctR, rk,
+          kdf(rk, <kempk(~eskR), ctR, kemdec(ctR, ~eskR)>)
+  ),
+  EraseEsk( ~eskR ),
+  Chain( rk, kdf(rk, <kempk(~eskR), ctR, kemdec(ctR, ~eskR)>) ),
+  RootD( $D, $G, kdf(rk, <kempk(~eskR), ctR, kemdec(ctR, ~eskR)>) )
+  ]->
+   [
+   St_D( $D, $G, kdf(rk, <kempk(~eskR), ctR, kemdec(ctR, ~eskR)>) ),
+   !Root( $D, $G, kdf(rk, <kempk(~eskR), ctR, kemdec(ctR, ~eskR)>) )
+   ]
+
+  /*
+  rule (modulo AC) D_R2:
+     [ St_D_R( $D, $G, rk, ~eskR ), In( <'r2', ctR, mac(rk, <'r2', ctR>)> ) ]
+    --[
+    EpochD( $D, $G, kempk(~eskR), ctR, rk, kdf(rk, <kempk(~eskR), ctR, z>) ),
+    EraseEsk( ~eskR ), Chain( rk, kdf(rk, <kempk(~eskR), ctR, z>) ),
+    RootD( $D, $G, kdf(rk, <kempk(~eskR), ctR, z>) )
+    ]->
+     [
+     St_D( $D, $G, kdf(rk, <kempk(~eskR), ctR, z>) ),
+     !Root( $D, $G, kdf(rk, <kempk(~eskR), ctR, z>) )
+     ]
+    variants (modulo AC)
+    1. ~eskR = ~eskR.9
+       ctR   = ctR.10
+       z     = kemdec(ctR.10, ~eskR.9)
+    
+    2. ~eskR = ~eskR.10
+       ctR   = kemenc(kempk(~eskR.10), z.14)
+       z     = z.14
+  */
+
+lemma exec_handshake:
+  exists-trace
+  "∃ D G rk #i #j.
+    ((((SessionKeyD( D, G, rk ) @ #i) ∧ (SessionKeyG( G, D, rk ) @ #j)) ∧
+      (¬(∃ A #r. LtkReveal( A ) @ #r))) ∧
+     (¬(∃ #r. KEMBroken( ) @ #r))) ∧
+    (¬(∃ #r. DHBroken( ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ D G rk #i #j.
+  (SessionKeyD( D, G, rk ) @ #i) ∧ (SessionKeyG( G, D, rk ) @ #j)
+ ∧
+  (∀ A #r. (LtkReveal( A ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (DHBroken( ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma exec_handshake_and_epoch:
+  exists-trace
+  "∃ D G pk ct rk rk2 #h #i #j.
+    (((((((SessionKeyD( D, G, rk ) @ #h) ∧
+          (EpochD( D, G, pk, ct, rk, rk2 ) @ #i)) ∧
+         (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)) ∧
+        (¬(∃ A #r. LtkReveal( A ) @ #r))) ∧
+       (¬(∃ #r. KEMBroken( ) @ #r))) ∧
+      (¬(∃ #r. DHBroken( ) @ #r))) ∧
+     (¬(∃ A B x #r. RevealRK( A, B, x ) @ #r))) ∧
+    (¬(∃ A B e #r. RevealEsk( A, B, e ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ D G pk ct rk rk2 #h #i #j.
+  (SessionKeyD( D, G, rk ) @ #h) ∧
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)
+ ∧
+  (∀ A #r. (LtkReveal( A ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (DHBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B x #r. (RevealRK( A, B, x ) @ #r) ⇒ ⊥) ∧
+  (∀ A B e #r. (RevealEsk( A, B, e ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma exec_two_epochs:
+  exists-trace
+  "∃ D G pk ct rk rk2 pk2 ct2 rk3 #i #j #k #l.
+    ((((((((EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+           (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)) ∧
+          (EpochD( D, G, pk2, ct2, rk2, rk3 ) @ #k)) ∧
+         (EpochG( G, D, pk2, ct2, rk2, rk3 ) @ #l)) ∧
+        (¬(∃ A #r. LtkReveal( A ) @ #r))) ∧
+       (¬(∃ #r. KEMBroken( ) @ #r))) ∧
+      (¬(∃ #r. DHBroken( ) @ #r))) ∧
+     (¬(∃ A B x #r. RevealRK( A, B, x ) @ #r))) ∧
+    (¬(∃ A B e #r. RevealEsk( A, B, e ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ D G pk ct rk rk2 pk2 ct2 rk3 #i #j #k #l.
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #j) ∧
+  (EpochD( D, G, pk2, ct2, rk2, rk3 ) @ #k) ∧
+  (EpochG( G, D, pk2, ct2, rk2, rk3 ) @ #l)
+ ∧
+  (∀ A #r. (LtkReveal( A ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (DHBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B x #r. (RevealRK( A, B, x ) @ #r) ⇒ ⊥) ∧
+  (∀ A B e #r. (RevealEsk( A, B, e ) @ #r) ⇒ ⊥)"
+*/
+simplify
+solve( St_D_R( $D, $G, rk, ~eskR ) ▶₀ #i )
+  case D_R1
+  solve( St_D_R( $D, $G,
+                 kdf(rk, <kempk(~eskR), kemenc(kempk(~eskR), ~rR), ~rR>), ~eskR.1
+         ) ▶₀ #k )
+    case D_R1
+    solve( St_G( $G, $D, rk ) ▶₀ #j )
+      case G_2
+      solve( splitEqs(4) )
+        case split_case_2
+        solve( !KU( mac(kdf(<z, ~rE, ~rD, ~y>,
+                            <<'m1', $D, $G, pkE, X, kemenc(kempk(~ltk), z), nD>, kemenc(pkE, ~rE), 
+                             kemenc(kempk(~ltk.1), ~rD), cenc(X, ~y), ~nG>),
+                        'uav')
+               ) @ #vk.20 )
+          case D_2
+          solve( St_G( $G, $D,
+                       kdf(kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                   <<'m1', $D, $G, kempk(~eskD), cpk(~x), kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                    kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                    cenc(cpk(~x), ~y), ~nG>),
+                               'rk0'),
+                           <kempk(~eskR), kemenc(kempk(~eskR), ~rR), ~rR>)
+                 ) ▶₀ #l )
+            case G_R1
+            solve( St_D( $D, $G,
+                         kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                 <<'m1', $D, $G, kempk(~eskD), cpk(~x), kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                  kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                  cenc(cpk(~x), ~y), ~nG>),
+                             'rk0')
+                   ) ▶₀ #vr )
+              case D_2
+              solve( St_D( $D, $G,
+                           kdf(kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                       <<'m1', $D, $G, kempk(~eskD), cpk(~x), kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                        kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                        cenc(cpk(~x), ~y), ~nG>),
+                                   'rk0'),
+                               <kempk(~eskR), kemenc(kempk(~eskR), ~rR), ~rR>)
+                     ) ▶₀ #vr.1 )
+                case D_R2
+                solve( !KU( ~nG ) @ #vk.43 )
+                  case G_1
+                  solve( !KU( ~nD ) @ #vk.34 )
+                    case D_1
+                    solve( !KU( mac(kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                            <
+                                             <'m1', $D, $G, kempk(~eskD), cpk(~x), kemenc(kempk(~ltk), ~rG), 
+                                              ~nD>, 
+                                             kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                             cenc(cpk(~x), ~y), ~nG>),
+                                        'rk0'),
+                                    <'r2', kemenc(kempk(~eskR), ~rR)>)
+                           ) @ #vk.11 )
+                      case G_R1
+                      solve( !KU( mac(kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                              <
+                                               <'m1', $D, $G, kempk(~eskD), cpk(~x), 
+                                                kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                               kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                               cenc(cpk(~x), ~y), ~nG>),
+                                          'rk0'),
+                                      <'r1', kempk(~eskR)>)
+                             ) @ #vk.26 )
+                        case D_R1
+                        solve( !KU( mac(kdf(kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                                    <
+                                                     <'m1', $D, $G, kempk(~eskD), cpk(~x), 
+                                                      kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                                     kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                                     cenc(cpk(~x), ~y), ~nG>),
+                                                'rk0'),
+                                            <kempk(~eskR), kemenc(kempk(~eskR), ~rR), ~rR>),
+                                        <'r2', kemenc(kempk(~eskR.1), ~rR.1)>)
+                               ) @ #vk.29 )
+                          case G_R1
+                          solve( !KU( mac(kdf(kdf(kdf(<~rG, ~rE, ~rD, ~y>,
+                                                      <
+                                                       <'m1', $D, $G, kempk(~eskD), cpk(~x), 
+                                                        kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                                       kemenc(kempk(~eskD), ~rE), kemenc(kempk(~ltk.1), ~rD), 
+                                                       cenc(cpk(~x), ~y), ~nG>),
+                                                  'rk0'),
+                                              <kempk(~eskR), kemenc(kempk(~eskR), ~rR), ~rR>),
+                                          <'r1', kempk(~eskR.1)>)
+                                 ) @ #vk.32 )
+                            case D_R1
+                            solve( !KU( kemenc(kempk(~eskR), ~rR) ) @ #vk.26 )
+                              case G_R1
+                              solve( !KU( kempk(~eskR) ) @ #vk.30 )
+                                case D_R1
+                                solve( !KU( kemenc(kempk(~eskR.1), ~rR.1) ) @ #vk.31 )
+                                  case G_R1
+                                  solve( !KU( kempk(~eskR.1) ) @ #vk.32 )
+                                    case D_R1
+                                    solve( !KU( kemenc(kempk(~ltk), ~rG) ) @ #vk.39 )
+                                      case D_1
+                                      solve( !KU( kemenc(kempk(~eskD), ~rE) ) @ #vk.41 )
+                                        case G_1
+                                        solve( !KU( kemenc(kempk(~ltk.1), ~rD) ) @ #vk.42 )
+                                          case G_1
+                                          solve( !KU( cenc(cpk(~x), ~y) ) @ #vk.43 )
+                                            case G_1
+                                            solve( !KU( mac(kdf(<~rG, ~rE, ~rD, ~y>,
+                                                                <
+                                                                 <'m1', $D, $G, kempk(~eskD), cpk(~x), 
+                                                                  kemenc(kempk(~ltk), ~rG), ~nD>, 
+                                                                 kemenc(kempk(~eskD), ~rE), 
+                                                                 kemenc(kempk(~ltk.1), ~rD), 
+                                                                 cenc(cpk(~x), ~y), ~nG>),
+                                                            'gcs')
+                                                   ) @ #vk.44 )
+                                              case G_1
+                                              solve( !KU( kempk(~eskD) ) @ #vk.42 )
+                                                case D_1
+                                                solve( !KU( cpk(~x) ) @ #vk.43 )
+                                                  case D_1
+                                                  SOLVED // trace found
+                                                qed
+                                              qed
+                                            qed
+                                          qed
+                                        qed
+                                      qed
+                                    qed
+                                  qed
+                                qed
+                              qed
+                            qed
+                          qed
+                        qed
+                      qed
+                    qed
+                  qed
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma exec_healing:
+  exists-trace
+  "∃ D G pk ct rk rk2 #i #j #c.
+    (((((((EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+          (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)) ∧
+         (RevealRK( D, G, rk ) @ #c)) ∧
+        (#c < #i)) ∧
+       (¬(∃ A #r. LtkReveal( A ) @ #r))) ∧
+      (¬(∃ #r. KEMBroken( ) @ #r))) ∧
+     (¬(∃ #r. DHBroken( ) @ #r))) ∧
+    (¬(∃ A B e #r. RevealEsk( A, B, e ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ D G pk ct rk rk2 #i #j #c.
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #j) ∧
+  (RevealRK( D, G, rk ) @ #c)
+ ∧
+  (#c < #i) ∧
+  (∀ A #r. (LtkReveal( A ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (DHBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B e #r. (RevealEsk( A, B, e ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma exec_pending_key_leak_defeats_healing:
+  exists-trace
+  "∃ D G pk ct rk rk2 #i #j #k.
+    ((((((EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+         (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)) ∧
+        (K( rk2 ) @ #k)) ∧
+       (¬(∃ A #r. LtkReveal( A ) @ #r))) ∧
+      (¬(∃ #r. KEMBroken( ) @ #r))) ∧
+     (¬(∃ #r. DHBroken( ) @ #r))) ∧
+    (¬(∃ A B #r. RevealRK( A, B, rk2 ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ D G pk ct rk rk2 #i #j #k.
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #j) ∧
+  (K( rk2 ) @ #k)
+ ∧
+  (∀ A #r. (LtkReveal( A ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (DHBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B #r. (RevealRK( A, B, rk2 ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma rk0_secrecy_D_pfs_kci:
+  all-traces
+  "∀ D G rk #i.
+    (SessionKeyD( D, G, rk ) @ #i) ⇒
+    ((((¬(∃ #k. K( rk ) @ #k)) ∨ (∃ #r. (LtkReveal( G ) @ #r) ∧ (#r < #i))) ∨
+      (∃ #r. KEMBroken( ) @ #r)) ∨
+     (∃ A B #r. RevealRK( A, B, rk ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G rk #i.
+  (SessionKeyD( D, G, rk ) @ #i)
+ ∧
+  (∃ #k. (K( rk ) @ #k)) ∧
+  (∀ #r. (LtkReveal( G ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B #r. (RevealRK( A, B, rk ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma rk0_secrecy_G_pfs_kci:
+  all-traces
+  "∀ G D rk #i.
+    (SessionKeyG( G, D, rk ) @ #i) ⇒
+    ((((¬(∃ #k. K( rk ) @ #k)) ∨ (∃ #r. (LtkReveal( D ) @ #r) ∧ (#r < #i))) ∨
+      (∃ #r. KEMBroken( ) @ #r)) ∨
+     (∃ A B #r. RevealRK( A, B, rk ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ G D rk #i.
+  (SessionKeyG( G, D, rk ) @ #i)
+ ∧
+  (∃ #k. (K( rk ) @ #k)) ∧
+  (∀ #r. (LtkReveal( D ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B #r. (RevealRK( A, B, rk ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma rk0_secrecy_hybrid_kem_broken:
+  all-traces
+  "∀ D G rk #i #j.
+    ((SessionKeyD( D, G, rk ) @ #i) ∧ (SessionKeyG( G, D, rk ) @ #j)) ⇒
+    (((¬(∃ #k. K( rk ) @ #k)) ∨ (∃ #r. DHBroken( ) @ #r)) ∨
+     (∃ A B #r. RevealRK( A, B, rk ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G rk #i #j.
+  (SessionKeyD( D, G, rk ) @ #i) ∧ (SessionKeyG( G, D, rk ) @ #j)
+ ∧
+  (∃ #k. (K( rk ) @ #k)) ∧
+  (∀ #r. (DHBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B #r. (RevealRK( A, B, rk ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma auth_G_to_D_injective:
+  all-traces
+  "∀ D G tr #i.
+    (CommitD( D, G, tr ) @ #i) ⇒
+    (((∃ #j.
+        ((RunningG( G, D, tr ) @ #j) ∧ (#j < #i)) ∧
+        (¬(∃ D2 G2 #i2. (CommitD( D2, G2, tr ) @ #i2) ∧ (¬(#i2 = #i))))) ∨
+      (∃ #r. (LtkReveal( G ) @ #r) ∧ (#r < #i))) ∨
+     (∃ #r. KEMBroken( ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G tr #i.
+  (CommitD( D, G, tr ) @ #i)
+ ∧
+  (∀ #j.
+    (RunningG( G, D, tr ) @ #j)
+   ⇒
+    ((¬(#j < #i)) ∨
+     (∃ D2 G2 #i2. (CommitD( D2, G2, tr ) @ #i2) ∧ ¬(#i2 = #i)))) ∧
+  (∀ #r. (LtkReveal( G ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma auth_D_to_G_injective:
+  all-traces
+  "∀ G D tr #i.
+    (CommitG( G, D, tr ) @ #i) ⇒
+    (((∃ #j.
+        ((RunningD( D, G, tr ) @ #j) ∧ (#j < #i)) ∧
+        (¬(∃ G2 D2 #i2. (CommitG( G2, D2, tr ) @ #i2) ∧ (¬(#i2 = #i))))) ∨
+      (∃ #r. (LtkReveal( D ) @ #r) ∧ (#r < #i))) ∨
+     (∃ #r. KEMBroken( ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ G D tr #i.
+  (CommitG( G, D, tr ) @ #i)
+ ∧
+  (∀ #j.
+    (RunningD( D, G, tr ) @ #j)
+   ⇒
+    ((¬(#j < #i)) ∨
+     (∃ G2 D2 #i2. (CommitG( G2, D2, tr ) @ #i2) ∧ ¬(#i2 = #i)))) ∧
+  (∀ #r. (LtkReveal( D ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma eskR_secret [reuse]:
+  all-traces
+  "∀ e #i.
+    (EskR( e ) @ #i) ⇒
+    ((¬(∃ #k. K( e ) @ #k)) ∨ (∃ A B #r. RevealEsk( A, B, e ) @ #r))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ e #i.
+  (EskR( e ) @ #i)
+ ∧
+  (∃ #k. (K( e ) @ #k)) ∧ (∀ A B #r. (RevealEsk( A, B, e ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma rR_secret [reuse]:
+  all-traces
+  "∀ e r #i #j.
+    ((EncTo( kempk(e), r ) @ #i) ∧ (EskR( e ) @ #j)) ⇒
+    (((¬(∃ #k. K( r ) @ #k)) ∨ (∃ #b. KEMBroken( ) @ #b)) ∨
+     (∃ A B #r.1. RevealEsk( A, B, e ) @ #r.1))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ e r #i #j.
+  (EncTo( kempk(e), r ) @ #i) ∧ (EskR( e ) @ #j)
+ ∧
+  (∃ #k. (K( r ) @ #k)) ∧
+  (∀ #b. (KEMBroken( ) @ #b) ⇒ ⊥) ∧
+  (∀ A B #r.1. (RevealEsk( A, B, e ) @ #r.1) ⇒ ⊥)"
+*/
+by sorry
+
+lemma rootD_unique [reuse]:
+  all-traces
+  "∀ D G D2 G2 rk #i #j.
+    ((RootD( D, G, rk ) @ #i) ∧ (RootD( D2, G2, rk ) @ #j)) ⇒ (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G D2 G2 rk #i #j.
+  (RootD( D, G, rk ) @ #i) ∧ (RootD( D2, G2, rk ) @ #j) ∧ ¬(#i = #j)"
+*/
+by sorry
+
+lemma rootG_unique [reuse]:
+  all-traces
+  "∀ G D G2 D2 rk #i #j.
+    ((RootG( G, D, rk ) @ #i) ∧ (RootG( G2, D2, rk ) @ #j)) ⇒ (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ G D G2 D2 rk #i #j.
+  (RootG( G, D, rk ) @ #i) ∧ (RootG( G2, D2, rk ) @ #j) ∧ ¬(#i = #j)"
+*/
+by sorry
+
+lemma root_binding [reuse, use_induction, heuristic=S]:
+  all-traces
+  "∀ D G G2 D2 rk #i #j.
+    ((RootD( D, G, rk ) @ #i) ∧ (RootG( G2, D2, rk ) @ #j)) ⇒
+    ((D = D2) ∧ (G = G2))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G G2 D2 rk #i #j.
+  (RootD( D, G, rk ) @ #i) ∧ (RootG( G2, D2, rk ) @ #j)
+ ∧
+  ((¬(D = D2)) ∨ (¬(G = G2)))"
+*/
+by sorry
+
+lemma req_binding [reuse, heuristic=S]:
+  all-traces
+  "∀ D G pk rk G2 D2 pk2 ct2 rk2 #i #j.
+    ((EpochReqD( D, G, pk, rk ) @ #i) ∧
+     (EpochG( G2, D2, pk2, ct2, rk, rk2 ) @ #j)) ⇒
+    ((D = D2) ∧ (G = G2))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G pk rk G2 D2 pk2 ct2 rk2 #i #j.
+  (EpochReqD( D, G, pk, rk ) @ #i) ∧
+  (EpochG( G2, D2, pk2, ct2, rk, rk2 ) @ #j)
+ ∧
+  ((¬(D = D2)) ∨ (¬(G = G2)))"
+*/
+by sorry
+
+lemma epochD_has_req [reuse]:
+  all-traces
+  "∀ D G pk ct rk rk2 #i.
+    (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ⇒
+    (∃ #j. (EpochReqD( D, G, pk, rk ) @ #j) ∧ (#j < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G pk ct rk rk2 #i.
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i)
+ ∧
+  ∀ #j. (EpochReqD( D, G, pk, rk ) @ #j) ⇒ ¬(#j < #i)"
+*/
+by sorry
+
+lemma reqD_unique [reuse, heuristic=S]:
+  all-traces
+  "∀ D G pk D2 G2 pk2 rk #i #j.
+    ((EpochReqD( D, G, pk, rk ) @ #i) ∧
+     (EpochReqD( D2, G2, pk2, rk ) @ #j)) ⇒
+    (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G pk D2 G2 pk2 rk #i #j.
+  (EpochReqD( D, G, pk, rk ) @ #i) ∧ (EpochReqD( D2, G2, pk2, rk ) @ #j)
+ ∧
+  ¬(#i = #j)"
+*/
+by sorry
+
+lemma epochG_unique [heuristic=S]:
+  all-traces
+  "∀ G D pk ct rk2 G2 D2 pk2 ct2 rk3 rk #i #j.
+    ((EpochG( G, D, pk, ct, rk, rk2 ) @ #i) ∧
+     (EpochG( G2, D2, pk2, ct2, rk, rk3 ) @ #j)) ⇒
+    (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ G D pk ct rk2 G2 D2 pk2 ct2 rk3 rk #i #j.
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #i) ∧
+  (EpochG( G2, D2, pk2, ct2, rk, rk3 ) @ #j)
+ ∧
+  ¬(#i = #j)"
+*/
+by sorry
+
+lemma ratchet_pcs:
+  all-traces
+  "∀ D G pk ct rk rk2 #i #j.
+    ((EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+     (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)) ⇒
+    ((((¬(∃ #k. K( rk2 ) @ #k)) ∨ (∃ #r. KEMBroken( ) @ #r)) ∨
+      (∃ A B #r. RevealRK( A, B, rk2 ) @ #r)) ∨
+     (∃ A B e #r. (RevealEsk( A, B, e ) @ #r) ∧ (pk = kempk(e))))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G pk ct rk rk2 #i #j.
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ∧
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #j)
+ ∧
+  (∃ #k. (K( rk2 ) @ #k)) ∧
+  (∀ #r. (KEMBroken( ) @ #r) ⇒ ⊥) ∧
+  (∀ A B #r. (RevealRK( A, B, rk2 ) @ #r) ⇒ ⊥) ∧
+  (∀ A B e #r. (RevealEsk( A, B, e ) @ #r) ∧ (pk = kempk(e)) ⇒ ⊥)"
+*/
+by sorry
+
+lemma root_knowledge_flows_forward:
+  all-traces
+  "∀ rk rk2 #i #k.
+    ((Chain( rk, rk2 ) @ #i) ∧ (!KU( rk2 ) @ #k)) ⇒
+    ((∃ A B #r. RevealRK( A, B, rk2 ) @ #r) ∨
+     (∃ #r. (!KU( rk ) @ #r) ∧ (#r < #k)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ rk rk2 #i #k.
+  (Chain( rk, rk2 ) @ #i) ∧ (!KU( rk2 ) @ #k)
+ ∧
+  (∀ A B #r. (RevealRK( A, B, rk2 ) @ #r) ⇒ ⊥) ∧
+  (∀ #r. (!KU( rk ) @ #r) ⇒ ¬(#r < #k))"
+*/
+by sorry
+
+lemma epoch_agreement_D:
+  all-traces
+  "∀ D G pk ct rk rk2 #i.
+    (EpochD( D, G, pk, ct, rk, rk2 ) @ #i) ⇒
+    ((∃ #j. (EpochG( G, D, pk, ct, rk, rk2 ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #r. (!KU( rk ) @ #r) ∧ (#r < #i)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ D G pk ct rk rk2 #i.
+  (EpochD( D, G, pk, ct, rk, rk2 ) @ #i)
+ ∧
+  (∀ #j. (EpochG( G, D, pk, ct, rk, rk2 ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (!KU( rk ) @ #r) ⇒ ¬(#r < #i))"
+*/
+by sorry
+
+lemma epoch_agreement_G:
+  all-traces
+  "∀ G D pk ct rk rk2 #i.
+    (EpochG( G, D, pk, ct, rk, rk2 ) @ #i) ⇒
+    ((∃ #j. (EpochReqD( D, G, pk, rk ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #r. (!KU( rk ) @ #r) ∧ (#r < #i)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ G D pk ct rk rk2 #i.
+  (EpochG( G, D, pk, ct, rk, rk2 ) @ #i)
+ ∧
+  (∀ #j. (EpochReqD( D, G, pk, rk ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (!KU( rk ) @ #r) ⇒ ¬(#r < #i))"
+*/
+by sorry
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.12.0
+Maude version 3.5.1
+Git revision: 82780bbaf3328a45f624ddb41e51bf75425f851c (with uncommited changes), branch: master
+Compiled at: 2026-03-07 14:22:39.174278293 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: kestrel.spthy
+
+  processing time: 36.67s
+  
+  exec_handshake (exists-trace): analysis incomplete (1 steps)
+  exec_handshake_and_epoch (exists-trace): analysis incomplete (1 steps)
+  exec_two_epochs (exists-trace): verified (27 steps)
+  exec_healing (exists-trace): analysis incomplete (1 steps)
+  exec_pending_key_leak_defeats_healing (exists-trace): analysis incomplete (1 steps)
+  rk0_secrecy_D_pfs_kci (all-traces): analysis incomplete (1 steps)
+  rk0_secrecy_G_pfs_kci (all-traces): analysis incomplete (1 steps)
+  rk0_secrecy_hybrid_kem_broken (all-traces): analysis incomplete (1 steps)
+  auth_G_to_D_injective (all-traces): analysis incomplete (1 steps)
+  auth_D_to_G_injective (all-traces): analysis incomplete (1 steps)
+  eskR_secret (all-traces): analysis incomplete (1 steps)
+  rR_secret (all-traces): analysis incomplete (1 steps)
+  rootD_unique (all-traces): analysis incomplete (1 steps)
+  rootG_unique (all-traces): analysis incomplete (1 steps)
+  root_binding (all-traces): analysis incomplete (1 steps)
+  req_binding (all-traces): analysis incomplete (1 steps)
+  epochD_has_req (all-traces): analysis incomplete (1 steps)
+  reqD_unique (all-traces): analysis incomplete (1 steps)
+  epochG_unique (all-traces): analysis incomplete (1 steps)
+  ratchet_pcs (all-traces): analysis incomplete (1 steps)
+  root_knowledge_flows_forward (all-traces): analysis incomplete (1 steps)
+  epoch_agreement_D (all-traces): analysis incomplete (1 steps)
+  epoch_agreement_G (all-traces): analysis incomplete (1 steps)
+
+==============================================================================
+exit=0 elapsed=37s theory=kestrel.spthy
